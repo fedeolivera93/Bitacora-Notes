@@ -1,17 +1,41 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  initializeAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  GoogleAuthProvider,
+  getAuth,
+} from 'firebase/auth';
+import { initializeFirestore, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
-// Ensure local persistence is explicitly configured
-setPersistence(auth, browserLocalPersistence).catch((err) => {
-  console.error('[Auth Persistence Error Code]:', err?.code || err?.name || 'unknown', err);
-});
+// Inicialización centralizada de Firebase Auth con persistencia combinada de alta disponibilidad
+// (IndexedDB por defecto con fallback automático a localStorage si IndexedDB se bloquea o suspende en el navegador)
+export const auth = (() => {
+  try {
+    return initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch (_) {
+    // Si ya estuviese inicializado en el contexto
+    return getAuth(app);
+  }
+})();
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export { browserPopupRedirectResolver };
+
+// Inicialización de Firestore con ignoreUndefinedProperties para prevenir errores de serialización
+export const db = (() => {
+  try {
+    return initializeFirestore(app, { ignoreUndefinedProperties: true }, firebaseConfig.firestoreDatabaseId);
+  } catch (_) {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+})();
 export const googleProvider = new GoogleAuthProvider();
 
 export enum OperationType {

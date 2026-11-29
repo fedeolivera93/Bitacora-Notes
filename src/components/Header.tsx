@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Flame, PencilLine, Trash2 } from 'lucide-react';
-import { BitacoraState, ContextItem, streak, isoWeek, dayOfYear, dstr } from '../types';
+import { Search, PencilLine, Trash2 } from 'lucide-react';
+import { BitacoraState, ContextItem, isoWeek, dayOfYear, dstr } from '../types';
 
 interface HeaderProps {
   state: BitacoraState;
@@ -11,6 +11,7 @@ interface HeaderProps {
   onRenameContext: (ctxId: string, newName: string) => void;
   onDeleteContext: (ctxId: string) => void;
   saveStatus: 'saved' | 'saving' | 'error';
+  saveCountdown?: number | null;
   isGuest: boolean;
   onRetrySave?: () => void;
 }
@@ -24,6 +25,7 @@ export const Header: React.FC<HeaderProps> = ({
   onRenameContext,
   onDeleteContext,
   saveStatus,
+  saveCountdown,
   isGuest,
   onRetrySave,
 }) => {
@@ -87,7 +89,7 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         ) : saveStatus === 'saving' ? (
           <span className="sync-badge saving" title="Guardando cambios en Firestore...">
-            ○ GUARDANDO...
+            ○ GUARDANDO {saveCountdown ? `${saveCountdown}s` : '...'}
           </span>
         ) : saveStatus === 'error' ? (
           <span className="sync-badge error" title="Hubo un error al guardar en la nube">
@@ -131,12 +133,10 @@ export const Header: React.FC<HeaderProps> = ({
     const d = new Date();
     const dw = new Intl.DateTimeFormat('es', { weekday: 'long' }).format(d);
     const mes = new Intl.DateTimeFormat('es', { month: 'long' }).format(d);
-    const hoyTasks = state.tasks.filter((t) => !t.done && t.slot === 'hoy');
-    const manTasks = state.tasks.filter((t) => !t.done && t.slot === 'manana');
-    const urg = hoyTasks.filter((t) => t.urgent).length;
-    const stale = hoyTasks.filter((t) => t.stale).length;
-    const doneToday = state.tasks.filter((t) => t.done && t.doneAt === dstr()).length;
-    const st = streak(state);
+    const genTasks = state.tasks.filter((t) => !t.ctx);
+    const openTasks = genTasks.filter((t) => !t.done);
+    const urg = openTasks.filter((t) => t.urgent).length;
+    const doneToday = genTasks.filter((t) => t.done && t.doneAt === dstr()).length;
 
     const dots = Array.from({ length: 7 }, (_, i) => {
       const dd = new Date();
@@ -154,43 +154,24 @@ export const Header: React.FC<HeaderProps> = ({
 
     return (
       <header className="head" id="head">
-        {mastHTML('EDICIÓN DE HOY')}
+        {mastHTML('MIS NOTAS')}
         <h1 className="date">
-          {d.getDate()} <em>de {mes}</em>
-          <span className="yr">{d.getFullYear()}</span>
+          Mis Notas
+          <span className="yr">
+            {d.getDate()} <em>de {mes}</em>
+          </span>
         </h1>
         <p className="almanac">
           {dw.toUpperCase()} · SEMANA {isoWeek(d)} · DÍA {dayOfYear(d)} DEL AÑO
-          <span className="rach">
-            <Flame size={12} />
-            {st} {st === 1 ? 'DÍA' : 'DÍAS'}
-          </span>
           <span className="dots">{dots}</span>
         </p>
         <div className="rule" />
         <p className="ledger">
-          {hoyTasks.length} PARA HOY
+          {openTasks.length} NOTAS PENDIENTES
           {urg > 0 ? (
             <> · <b className="bad">{urg} URGENTE{urg === 1 ? '' : 'S'}</b></>
           ) : null}
-          {stale > 0 ? (
-            <> · <b className="bad">{stale} DE AYER</b></>
-          ) : null}
-          {' '}· {manTasks.length} MAÑANA · {doneToday} HECHA{doneToday === 1 ? '' : 'S'} HOY
-        </p>
-      </header>
-    );
-  }
-
-  if (currentView === 'notes') {
-    const pinned = state.notes.filter((n) => n.pin).length;
-    return (
-      <header className="head" id="head">
-        {mastHTML('NOTAS')}
-        <h1 className="date">Notas</h1>
-        <div className="rule" />
-        <p className="ledger">
-          {state.notes.length} NOTAS · {pinned} FIJADAS · GUARDADO AUTOMÁTICO
+          {' '}· {doneToday} HECHA{doneToday === 1 ? '' : 'S'} HOY
         </p>
       </header>
     );
@@ -201,9 +182,6 @@ export const Header: React.FC<HeaderProps> = ({
     const tn = state.tasks.filter((t) =>
       ((t.text || '') + ' ' + (t.note || '')).toLowerCase().includes(q)
     ).length;
-    const nn = state.notes.filter((n) =>
-      ((n.title || '') + ' ' + (n.body || '')).toLowerCase().includes(q)
-    ).length;
 
     return (
       <header className="head" id="head">
@@ -211,7 +189,7 @@ export const Header: React.FC<HeaderProps> = ({
         <h1 className="date">Resultados</h1>
         <div className="rule" />
         <p className="ledger">
-          «{searchQuery}» · {tn} TAREAS · {nn} NOTAS ·{' '}
+          «{searchQuery}» · {tn} NOTAS ·{' '}
           <button type="button" className="lk" onClick={onClearSearch}>
             LIMPIAR
           </button>
@@ -220,14 +198,44 @@ export const Header: React.FC<HeaderProps> = ({
     );
   }
 
+  if (currentView === 'trash') {
+    const trashItems = state.trash || [];
+    const tasksCount = trashItems.filter((i) => i.type === 'task').length;
+    const pagesCount = trashItems.filter((i) => i.type === 'page').length;
+
+    return (
+      <header className="head" id="head">
+        {mastHTML('SISTEMA')}
+        <h1 className="date">
+          Papelera
+          <span className="yr">
+            {trashItems.length} {trashItems.length === 1 ? 'elemento' : 'elementos'}
+          </span>
+        </h1>
+        <p className="almanac">
+          RETENCIÓN AUTOMÁTICA POR 15 DÍAS · RECUPERACIÓN AL LUGAR DE ORIGEN
+        </p>
+        <div className="rule" />
+        <p className="ledger">
+          {tasksCount} NOTA{tasksCount === 1 ? '' : 'S'} · {pagesCount} PÁGINA{pagesCount === 1 ? '' : 'S'} · ARCHIVO TEMPORAL
+        </p>
+      </header>
+    );
+  }
+
   // Context view
   if (activeCtx) {
-    const h = state.tasks.filter((t) => !t.done && t.slot === 'hoy' && t.ctx === activeCtx.id).length;
-    const m = state.tasks.filter((t) => !t.done && t.slot === 'manana' && t.ctx === activeCtx.id).length;
-    const de = state.tasks.filter((t) => !t.done && t.slot === 'despues' && t.ctx === activeCtx.id).length;
-    const dn = state.tasks.filter((t) => t.done && t.ctx === activeCtx.id).length;
-    const stale = state.tasks.filter((t) => !t.done && t.slot === 'hoy' && t.stale && t.ctx === activeCtx.id).length;
-    const other = state.ctx.find((x) => x.id !== activeCtx.id);
+    const ctxTasks = state.tasks.filter((t) => t.ctx === activeCtx.id);
+    const openTasks = ctxTasks.filter((t) => !t.done);
+    const dn = ctxTasks.filter((t) => t.done).length;
+    const urg = openTasks.filter((t) => t.urgent).length;
+    const ctxNotes = state.notes.filter((n) => n.ctx === activeCtx.id);
+    const ctxPages = (state.pages || []).filter((p) => p.ctx === activeCtx.id);
+
+    const totalNotes = ctxTasks.length + ctxNotes.length;
+    const totalPages = ctxPages.length;
+    const hasItems = totalNotes > 0 || totalPages > 0;
+    const isOnlyContext = state.ctx.length <= 1;
 
     return (
       <header className="head" id="head">
@@ -280,40 +288,75 @@ export const Header: React.FC<HeaderProps> = ({
 
         {confirmDelete && (
           <div className="warn">
-            <p>
-              ¿Eliminar «{activeCtx.name}»? Sus{' '}
-              {state.tasks.filter((t) => t.ctx === activeCtx.id).length} tareas pasarán a «
-              {other ? other.name : '—'}» y sus{' '}
-              {state.notes.filter((n) => n.ctx === activeCtx.id).length} notas quedarán en General.
-            </p>
-            <span>
-              <button
-                type="button"
-                className="opt bad"
-                onClick={() => {
-                  onDeleteContext(activeCtx.id);
-                  setConfirmDelete(false);
-                }}
-              >
-                ELIMINAR
-              </button>
-              <button
-                type="button"
-                className="opt"
-                onClick={() => setConfirmDelete(false)}
-              >
-                CANCELAR
-              </button>
-            </span>
+            {isOnlyContext ? (
+              <>
+                <p>
+                  No es posible eliminar «{activeCtx.name}». Debes mantener al menos un contexto en el cuaderno.
+                </p>
+                <span>
+                  <button
+                    type="button"
+                    className="opt"
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    ENTENDIDO
+                  </button>
+                </span>
+              </>
+            ) : hasItems ? (
+              <>
+                <p>
+                  Para eliminar un contexto primero elimina sus notas y páginas internas.
+                  <span style={{ display: 'block', marginTop: '5px', opacity: 0.85, fontSize: '11px' }}>
+                    (Actualmente contiene {totalNotes} {totalNotes === 1 ? 'nota' : 'notas'} y {totalPages} {totalPages === 1 ? 'página' : 'páginas'})
+                  </span>
+                </p>
+                <span>
+                  <button
+                    type="button"
+                    className="opt"
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    ENTENDIDO
+                  </button>
+                </span>
+              </>
+            ) : (
+              <>
+                <p>
+                  ¿Eliminar el contexto «{activeCtx.name}»? No contiene notas ni páginas internas.
+                </p>
+                <span>
+                  <button
+                    type="button"
+                    className="opt bad"
+                    onClick={() => {
+                      onDeleteContext(activeCtx.id);
+                      setConfirmDelete(false);
+                    }}
+                  >
+                    ELIMINAR
+                  </button>
+                  <button
+                    type="button"
+                    className="opt"
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    CANCELAR
+                  </button>
+                </span>
+              </>
+            )}
           </div>
         )}
 
         <div className="rule" />
         <p className="ledger">
-          {h} HOY · {m} MAÑANA · {de} DESPUÉS · {dn} HECHAS
-          {stale > 0 ? (
-            <> · <b className="bad">{stale} DE AYER</b></>
+          {openTasks.length} NOTAS PENDIENTES
+          {urg > 0 ? (
+            <> · <b className="bad">{urg} URGENTE{urg === 1 ? '' : 'S'}</b></>
           ) : null}
+          {' '}· {dn} HECHAS · {activeCtx.groups.length} GRUPO{activeCtx.groups.length === 1 ? '' : 'S'} · {ctxPages.length} PÁGINA{ctxPages.length === 1 ? '' : 'S'}
         </p>
       </header>
     );

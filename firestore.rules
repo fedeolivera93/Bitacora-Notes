@@ -6,12 +6,28 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
 
+    function isVerifiedSignedIn() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedSignedIn() && request.auth.token.email == 'fedeolivera93@gmail.com';
     }
 
     function isValidId(id) {
@@ -26,15 +42,99 @@ service cloud.firestore {
         && data.ctx is list && data.ctx.size() <= 100
         && data.tasks is list && data.tasks.size() <= 5000
         && data.notes is list && data.notes.size() <= 2000
+        && (!('pages' in data) || (data.pages is list && data.pages.size() <= 2000))
+        && (!('trash' in data) || (data.trash is list && data.trash.size() <= 5000))
         && (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt is string || data.updatedAt is timestamp);
     }
 
+    function isValidUserStats(data, userId) {
+      return data is map
+        && data.keys().hasAll(['uid', 'tasksCount', 'completedCount', 'contextsCount', 'pagesCount', 'createdAt', 'lastActiveAt'])
+        && data.keys().hasOnly(['uid', 'tasksCount', 'completedCount', 'contextsCount', 'pagesCount', 'createdAt', 'lastActiveAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.tasksCount is int && data.tasksCount >= 0 && data.tasksCount <= 10000
+        && data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 10000
+        && data.contextsCount is int && data.contextsCount >= 0 && data.contextsCount <= 200
+        && data.pagesCount is int && data.pagesCount >= 0 && data.pagesCount <= 5000
+        && data.createdAt is timestamp
+        && data.lastActiveAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data is map
+        && data.keys().hasAll(['authorUid', 'authorEmail', 'authorName', 'type', 'subject', 'message', 'status', 'adminReply', 'appContext', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorUid', 'authorEmail', 'authorName', 'type', 'subject', 'message', 'status', 'adminReply', 'appContext', 'createdAt', 'updatedAt'])
+        && isValidId(data.authorUid)
+        && data.authorEmail is string && data.authorEmail.size() >= 3 && data.authorEmail.size() <= 160
+        && data.authorName is string && data.authorName.size() <= 80
+        && data.type in ['bug', 'question', 'suggestion']
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 120
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 2000
+        && data.status in ['open', 'in_progress', 'resolved']
+        && data.adminReply is string && data.adminReply.size() <= 2000
+        && data.appContext is string && data.appContext.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private user notebooks (owner-only, list completely blocked)
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && isValidId(userId) && isValidBitacora(request.resource.data);
-      allow update: if isOwner(userId) && isValidId(userId) && isValidBitacora(request.resource.data);
+      allow create: if isOwner(userId) && isValidId(userId) && isValidBitacora(incoming());
+      allow update: if isOwner(userId) && isValidId(userId) && isValidBitacora(incoming());
       allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Privacy-preserving activity summary (zero PII / zero note content)
+    match /user_stats/{userId} {
+      allow get: if isVerifiedSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedSignedIn()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserStats(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().lastActiveAt == request.time;
+      allow update: if isVerifiedSignedIn()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserStats(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['tasksCount', 'completedCount', 'contextsCount', 'pagesCount', 'lastActiveAt'])
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastActiveAt == request.time;
+      allow delete: if isVerifiedSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Support tickets (verified Google users can create & read own; admin manages all)
+    match /support_tickets/{ticketId} {
+      allow get: if isVerifiedSignedIn() && isValidId(ticketId) && (existing().authorUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedSignedIn() && (existing().authorUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedSignedIn()
+        && isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().authorEmail == request.auth.token.email
+        && incoming().status == 'open'
+        && incoming().adminReply == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedSignedIn()
+        && isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().authorEmail == existing().authorEmail
+        && incoming().authorName == existing().authorName
+        && incoming().type == existing().type
+        && incoming().subject == existing().subject
+        && incoming().message == existing().message
+        && incoming().appContext == existing().appContext
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+      allow delete: if isAdmin() || (isVerifiedSignedIn() && isValidId(ticketId) && existing().authorUid == request.auth.uid);
     }
   }
 }

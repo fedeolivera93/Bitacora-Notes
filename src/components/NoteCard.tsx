@@ -1,5 +1,5 @@
 import React, { useRef, useEffect } from 'react';
-import { Pin, Code, Copy, Trash2 } from 'lucide-react';
+import { Pin, Code, Copy, Trash2, ExternalLink } from 'lucide-react';
 import { NoteItem, ContextItem, pad, fmtUp } from '../types';
 
 interface NoteCardProps {
@@ -61,6 +61,9 @@ export const NoteCard: React.FC<NoteCardProps> = ({
   const handleGroupChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     onUpdateNote(note.id, { group: e.target.value || null });
   };
+
+  const URL_REGEX = /(https?:\/\/[^\s]+|www\.[^\s]+)/gi;
+  const detectedUrls = Array.from(new Set(note.body.match(URL_REGEX) || []));
 
   return (
     <article
@@ -164,6 +167,29 @@ export const NoteCard: React.FC<NoteCardProps> = ({
           autoResize();
         }}
       />
+
+      {detectedUrls.length > 0 && (
+        <div className="n-links">
+          <span className="n-links-title">ENLACES:</span>
+          {detectedUrls.map((url, idx) => {
+            const href = url.startsWith('http://') || url.startsWith('https://') ? url : `https://${url}`;
+            const displayUrl = url.replace(/^https?:\/\//i, '').replace(/^www\./i, '');
+            return (
+              <a
+                key={idx}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="n-link-chip"
+                title={url}
+              >
+                <ExternalLink size={10} />
+                <span>{displayUrl.length > 35 ? displayUrl.slice(0, 35) + '…' : displayUrl}</span>
+              </a>
+            );
+          })}
+        </div>
+      )}
 
       <p className="n-meta">
         EDITADA {fmtUp(note.up)}

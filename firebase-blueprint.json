@@ -39,12 +39,138 @@
           "type": "array",
           "description": "List of user notes"
         },
+        "pages": {
+          "type": "array",
+          "description": "List of user formatted pages and documents"
+        },
+        "trash": {
+          "type": "array",
+          "description": "List of trashed notes and pages with 15-day retention"
+        },
         "updatedAt": {
           "type": "number",
           "description": "Timestamp of last modification in milliseconds"
         }
       },
       "required": ["v", "day", "ctx", "tasks", "notes"]
+    },
+    "UserStats": {
+      "title": "Anonymous User Activity Stats",
+      "description": "Privacy-preserving aggregate counters and activity timestamps for a verified user without PII or note text",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "User UID matching document ID",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tasksCount": {
+          "type": "number",
+          "description": "Total active and completed tasks count"
+        },
+        "completedCount": {
+          "type": "number",
+          "description": "Completed tasks count"
+        },
+        "contextsCount": {
+          "type": "number",
+          "description": "Total contexts count"
+        },
+        "pagesCount": {
+          "type": "number",
+          "description": "Total pages count"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "First tracked cloud activity server timestamp"
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Most recent cloud activity server timestamp"
+        }
+      },
+      "required": ["uid", "tasksCount", "completedCount", "contextsCount", "pagesCount", "createdAt", "lastActiveAt"]
+    },
+    "SupportTicket": {
+      "title": "Support Ticket",
+      "description": "User-submitted bug report, question, or suggestion with admin reply and status tracking",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "description": "UID of the verified Google user who submitted the ticket",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorEmail": {
+          "type": "string",
+          "description": "Verified email of the ticket author",
+          "maxLength": 160
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the ticket author",
+          "maxLength": 80
+        },
+        "type": {
+          "type": "string",
+          "enum": ["bug", "question", "suggestion"],
+          "description": "Ticket category"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Short summary of the issue or question"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000,
+          "description": "Detailed ticket description"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "resolved"],
+          "description": "Current support ticket status"
+        },
+        "adminReply": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional reply written by the administrator"
+        },
+        "appContext": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Non-sensitive view and viewport context metadata"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of ticket creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last ticket update"
+        }
+      },
+      "required": [
+        "authorUid",
+        "authorEmail",
+        "authorName",
+        "type",
+        "subject",
+        "message",
+        "status",
+        "adminReply",
+        "appContext",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -53,6 +179,18 @@
         "$ref": "#/entities/UserBitacora"
       },
       "description": "Private state document for an individual user notebook"
+    },
+    "/user_stats/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserStats"
+      },
+      "description": "Anonymous numeric usage summary per verified user for admin overview"
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": {
+        "$ref": "#/entities/SupportTicket"
+      },
+      "description": "Support requests submitted by verified users and managed by admin"
     }
   }
 }

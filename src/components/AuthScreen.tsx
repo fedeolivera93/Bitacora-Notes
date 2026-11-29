@@ -3,6 +3,7 @@ import React from 'react';
 interface AuthScreenProps {
   onLoginGoogle: () => void;
   onContinueGuest: () => void;
+  onOpenPrivacy: () => void;
   isLoading: boolean;
   errorMessage?: string | null;
 }
@@ -10,6 +11,7 @@ interface AuthScreenProps {
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onLoginGoogle,
   onContinueGuest,
+  onOpenPrivacy,
   isLoading,
   errorMessage,
 }) => {
@@ -20,7 +22,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         <h1 className="auth-title">Bitácora</h1>
         <p className="auth-subtitle">CUADERNO DE TRABAJO</p>
         <p className="auth-desc">
-          Tareas organizadas por Hoy, Mañana y Después. Contextos, foco diario y notas de trabajo sin distracciones.
+          Tareas organizadas por Hoy, Mañana y Algún día. Contextos, foco diario y notas de trabajo sin distracciones.
         </p>
 
         {errorMessage && (
@@ -55,11 +57,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </button>
         </div>
 
-        <p className="auth-footer">
-          Con Google tus datos se guardan y sincronizan en la nube.
-          <br />
-          Sin cuenta se guardan únicamente en la memoria de este navegador.
-        </p>
+        <div className="auth-footer" style={{ marginTop: '24px', textAlign: 'left', lineHeight: '1.6' }}>
+          <p style={{ marginBottom: '8px' }}>
+            Si entras con Google, tus notas se guardan en una base de datos en la nube (Google Firebase), asociadas a tu cuenta. Es un proyecto personal y no es un espacio completamente privado.{' '}
+            <button
+              type="button"
+              className="lk"
+              onClick={onOpenPrivacy}
+              style={{ display: 'inline', fontSize: 'inherit', letterSpacing: 'inherit', textDecoration: 'underline' }}
+            >
+              Más información.
+            </button>
+          </p>
+          <p>Sin cuenta, tus datos solo viven en este navegador.</p>
+        </div>
       </div>
     </div>
   );

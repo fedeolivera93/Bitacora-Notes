@@ -1,28 +1,30 @@
 import React from 'react';
-import { ArrowRight } from 'lucide-react';
-import { BitacoraState, pad, SlotType } from '../types';
+import { BitacoraState, pad, SlotType, PageItem } from '../types';
 import { TaskRow } from './TaskRow';
+import { PageCard } from './PageCard';
 
 interface SearchViewProps {
   state: BitacoraState;
   query: string;
-  onGoToNote: (noteId: string) => void;
   onToggleTask: (id: string) => void;
   onFocusTask: (id: string) => void;
   onMoveSlot: (id: string) => void;
   onUpdateTask: (id: string, text: string, note: string, slot: SlotType, urgent: boolean) => void;
   onDeleteTask: (id: string) => void;
+  onOpenPage?: (page: PageItem) => void;
+  onDeletePage?: (id: string) => void;
 }
 
 export const SearchView: React.FC<SearchViewProps> = ({
   state,
   query,
-  onGoToNote,
   onToggleTask,
   onFocusTask,
   onMoveSlot,
   onUpdateTask,
   onDeleteTask,
+  onOpenPage,
+  onDeletePage,
 }) => {
   const q = query.trim().toLowerCase();
   const ts = state.tasks.filter((t) =>
@@ -30,21 +32,15 @@ export const SearchView: React.FC<SearchViewProps> = ({
   );
   const openTasks = ts.filter((t) => !t.done);
   const doneTasks = ts.filter((t) => t.done);
-  const ns = state.notes.filter((n) =>
-    ((n.title || '') + ' ' + (n.body || '')).toLowerCase().includes(q)
-  );
 
-  const highlight = (text: string) => {
-    if (!q) return text;
-    const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
-    return parts.map((part, i) =>
-      part.toLowerCase() === q ? <mark key={i}>{part}</mark> : part
-    );
-  };
+  // Filter pages matching title or content
+  const pages = (state.pages || []).filter((p) =>
+    ((p.title || '') + ' ' + (p.content || '')).toLowerCase().includes(q)
+  );
 
   let sectionIdx = 0;
 
-  if (!ts.length && !ns.length) {
+  if (!ts.length && !pages.length) {
     return (
       <div className="blank">
         <p>Nada que encaje con «{query}».</p>
@@ -62,14 +58,14 @@ export const SearchView: React.FC<SearchViewProps> = ({
           </h3>
           <ul className="tlist">
             {openTasks.map((t) => {
-              const ctx = state.ctx.find((c) => c.id === t.ctx);
+              const ctx = t.ctx ? state.ctx.find((c) => c.id === t.ctx) : undefined;
               return (
                 <TaskRow
                   key={t.id}
                   task={t}
                   context={ctx}
                   isFocused={state.focus === t.id}
-                  showCtxTag
+                  showCtxTag={!!ctx}
                   showSlotTag
                   onToggle={onToggleTask}
                   onFocus={onFocusTask}
@@ -95,7 +91,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           </h3>
           <ul className="tlist">
             {doneTasks.map((t) => {
-              const ctx = state.ctx.find((c) => c.id === t.ctx);
+              const ctx = t.ctx ? state.ctx.find((c) => c.id === t.ctx) : undefined;
               return (
                 <TaskRow
                   key={t.id}
@@ -120,45 +116,29 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </section>
       )}
 
-      {ns.length > 0 && (
+      {pages.length > 0 && (
         <section className="grp">
           <h3 className="grp-h">
             <span className="gi">{pad(++sectionIdx)}</span>
-            NOTAS
+            PÁGINAS Y DOCUMENTOS
+            <span className="gc">{pages.length}</span>
           </h3>
-          <div className="hits">
-            {ns.map((n) => {
-              const body = (n.body || '').replace(/\s+/g, ' ').trim();
-              const snippet = body.slice(0, 130);
-              const ctx = n.ctx ? state.ctx.find((c) => c.id === n.ctx) : null;
-              const grp = ctx && n.group ? ctx.groups.find((g) => g.id === n.group) : null;
+          <div className="page-cards-grid">
+            {pages.map((p) => {
+              const ctx = state.ctx.find((c) => c.id === p.ctx);
+              const group = p.groupId ? ctx?.groups.find((g) => g.id === p.groupId) : undefined;
+              const locationLabel = ctx
+                ? `${ctx.name}${group ? ` / ${group.name}` : ''}`
+                : undefined;
 
               return (
-                <article
-                  key={n.id}
-                  className="hit"
-                  onClick={() => onGoToNote(n.id)}
-                >
-                  <span className="h-t">
-                    {highlight(n.title || 'Sin título')}
-                    {ctx && (
-                      <span
-                        className="tag cx"
-                        style={{ '--c': ctx.color } as React.CSSProperties}
-                      >
-                        {ctx.name.toUpperCase()}
-                        {grp ? ` · ${grp.name.toUpperCase()}` : ''}
-                      </span>
-                    )}
-                  </span>
-                  <span className="h-b">
-                    {highlight(snippet)}
-                    {body.length > 130 ? '…' : ''}
-                  </span>
-                  <span className="h-go">
-                    <ArrowRight size={14} />
-                  </span>
-                </article>
+                <PageCard
+                  key={p.id}
+                  page={p}
+                  groupName={locationLabel}
+                  onOpen={(pageToOpen) => onOpenPage && onOpenPage(pageToOpen)}
+                  onDelete={(id) => onDeletePage && onDeletePage(id)}
+                />
               );
             })}
           </div>
